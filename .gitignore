@@ -12,6 +12,7 @@ dist/
 build/
 final-release-package/
 online-deploy-ready/
+WorkConnectPlatform-Full-Backup-And-Summary.txt
 releases/
 aab/
 *.aab
