@@ -1,0 +1,16 @@
+{
+  "appName": "وصلة عمل — WorkConnect",
+  "shortName": "وصلة عمل",
+  "packageId": "io.github.abuelkher3344_del.workconnect",
+  "version": "1.0.0",
+  "versionCode": 1,
+  "defaultLanguage": "ar",
+  "direction": "rtl",
+  "supportedThemes": ["light", "dark"],
+  "defaultTheme": "light",
+  "telegramAdminIntegration": {
+    "mode": "webhook_relay",
+    "includeSerialNumber": true,
+    "excludeSensitiveFields": ["password", "confirmPassword"]
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "defaultCountry": "IQ",
+  "supportedCountries": [
+    { "code": "IQ", "name": "العراق", "currency": "IQD", "methods": ["zaincash_iq", "qicard_iq", "asiapay_iq", "stripe_intl"] },
+    { "code": "SA", "name": "السعودية", "currency": "SAR", "methods": ["moyasar_mada", "moyasar_applepay", "stcpay_sa", "moyasar_cards"] },
+    { "code": "AE", "name": "الإمارات", "currency": "AED", "methods": ["paytabs_wallets", "paytabs_cards", "bank_ae"] },
+    { "code": "JO", "name": "الأردن", "currency": "JOD", "methods": ["cliq_jo", "zaincash_jo", "hyperpay_jo"] },
+    { "code": "EG", "name": "مصر", "currency": "EGP", "methods": ["instapay_eg", "paymob_wallets", "paymob_cards"] },
+    { "code": "INTL", "name": "دولي / أخرى", "currency": "USD", "methods": ["stripe_global", "stripe_wallets"] }
+  ]
+}

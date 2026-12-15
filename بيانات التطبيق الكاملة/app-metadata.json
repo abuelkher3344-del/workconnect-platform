@@ -1,0 +1,12 @@
+{
+  "appNameAr": "وصلة عمل — فرص العمل والمشاريع",
+  "appNameEn": "WorkConnect — Jobs & Projects",
+  "packageId": "io.github.abuelkher3344_del.workconnect",
+  "version": "1.0.0",
+  "versionCode": 1,
+  "localPath": "D:\\Projects\\WorkConnectPlatform",
+  "stack": ["React 19", "TypeScript", "Vite", "Tailwind CSS RTL", "PWA", "Bubblewrap TWA"],
+  "supportedCountries": ["IQ", "SA", "AE", "JO", "EG", "INTL"],
+  "githubAccount": "abuelkher3344-del",
+  "status": "foundation_ready"
+}

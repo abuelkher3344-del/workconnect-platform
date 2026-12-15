@@ -1,0 +1,32 @@
+{
+  "packageId": "io.github.abuelkher3344_del.workconnect",
+  "host": "abuelkher3344-del.github.io",
+  "name": "وصلة عمل — WorkConnect",
+  "launcherName": "وصلة عمل",
+  "display": "standalone",
+  "themeColor": "#0F6B75",
+  "themeColorDark": "#0D1117",
+  "navigationColor": "#0D1117",
+  "navigationColorDark": "#0D1117",
+  "navigationDividerColor": "#263040",
+  "navigationDividerColorDark": "#263040",
+  "backgroundColor": "#0D1117",
+  "enableNotifications": true,
+  "startUrl": "/workconnect-platform/",
+  "iconUrl": "https://abuelkher3344-del.github.io/workconnect-platform/icons/icon-512.svg",
+  "maskableIconUrl": "https://abuelkher3344-del.github.io/workconnect-platform/icons/icon-512.svg",
+  "splashScreenFadeOutDuration": 250,
+  "signingKey": {
+    "path": "../../signing/keys/android.keystore",
+    "alias": "workconnect"
+  },
+  "appVersionName": "1.0.0",
+  "appVersionCode": 1,
+  "shortcuts": [],
+  "generatorApp": "bubblewrap-cli",
+  "webManifestUrl": "https://abuelkher3344-del.github.io/workconnect-platform/manifest.webmanifest",
+  "fallbackType": "customtabs",
+  "features": {},
+  "orientation": "default",
+  "minSdkVersion": 21
+}

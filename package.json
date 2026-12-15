@@ -1,0 +1,13 @@
+{
+  "name": "workconnect-platform",
+  "version": "1.0.0",
+  "private": true,
+  "description": "WorkConnect Platform (منصة وصلة عمل) - ربط العمال بأصحاب العمل وعرض المشاريع والخدمات",
+  "scripts": {
+    "dev": "npm --prefix app run dev",
+    "build": "npm --prefix app run build",
+    "preview": "npm --prefix app run preview",
+    "typecheck": "npm --prefix app run typecheck",
+    "test:search": "node -e \"const esbuild=require('./app/node_modules/esbuild'); const res=esbuild.buildSync({entryPoints:['app/scripts/verify-core.ts'],bundle:true,platform:'node',format:'cjs',write:false}); eval(res.outputFiles[0].text);\""
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "sectors": [
+    { "id": "bakeries", "label": "المخابز والأفران" },
+    { "id": "samoon_ovens", "label": "أفران الصمون" },
+    { "id": "restaurants", "label": "المطاعم والمشويات" },
+    { "id": "hotels", "label": "الفنادق والضيافة" },
+    { "id": "companies", "label": "الشركات والمكاتب" },
+    { "id": "cafes", "label": "المقاهي والحلويات" },
+    { "id": "services", "label": "الخدمات والصيانة" }
+  ],
+  "shifts": [
+    { "id": "single_shift", "label": "شفت واحد" },
+    { "id": "double_shift", "label": "شفتين" },
+    { "id": "flexible", "label": "دوام مرن" }
+  ]
+}
