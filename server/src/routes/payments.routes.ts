@@ -189,6 +189,28 @@ export function createPaymentsRouter(db: DatabaseSync, telegram: TelegramService
       }
     }
 
+    const dupReference = db
+      .prepare('SELECT id FROM subscriptions WHERE provider_code = ? AND payment_reference = ?')
+      .get(providerCode, paymentReference) as { id: string } | undefined;
+    if (dupReference) {
+      res.status(409).json({
+        error: 'رقم الحوالة أو مرجع الدفع مستخدم مسبقاً. يرجى إدخال مرجع جديد.',
+      });
+      return;
+    }
+
+    const existingPending = db
+      .prepare(
+        "SELECT id FROM subscriptions WHERE user_id = ? AND plan_id = ? AND status = 'pending_review'"
+      )
+      .get(user.id, plan.id) as { id: string } | undefined;
+    if (existingPending) {
+      res.status(409).json({
+        error: 'لديك طلب اشتراك قيد المراجعة لهذه الباقة بالفعل. يرجى انتظار المراجعة.',
+      });
+      return;
+    }
+
     // Server determines canonical amount and forces status = 'pending_review'
     const canonicalAmount = profile.planPrices[plan.id];
     const subId = `sub-${crypto.randomUUID()}`;
@@ -241,7 +263,7 @@ export function createPaymentsRouter(db: DatabaseSync, telegram: TelegramService
   // Server-to-server signed webhook for automated gateway verification
   router.post('/payments/webhook/:provider', (req, res) => {
     const signature = String(req.headers['x-payment-signature'] ?? '');
-    const rawBody = JSON.stringify(req.body ?? {});
+    const rawBody = req.rawBody ?? JSON.stringify(req.body ?? {});
 
     if (!signature || !verifyHmacSignature(rawBody, signature, env.paymentWebhookSecret)) {
       res.status(401).json({ error: 'Invalid payment webhook signature.' });

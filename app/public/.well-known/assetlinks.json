@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "io.github.abuelkher3344_del.workconnect",
+      "sha256_cert_fingerprints": [
+        "A5:FC:06:FD:5A:B5:3F:D2:E9:47:3F:1C:14:9A:1D:F1:13:7E:32:2D:68:9F:C9:02:AB:05:9A:3E:D7:99:7C:8E"
+      ]
+    }
+  }
+]

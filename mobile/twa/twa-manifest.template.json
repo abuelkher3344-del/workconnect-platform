@@ -6,27 +6,50 @@
   "display": "standalone",
   "themeColor": "#0F6B75",
   "themeColorDark": "#0D1117",
-  "navigationColor": "#0D1117",
+  "navigationColor": "#F6F7F9",
   "navigationColorDark": "#0D1117",
-  "navigationDividerColor": "#263040",
+  "navigationDividerColor": "#E2E6EC",
   "navigationDividerColorDark": "#263040",
   "backgroundColor": "#0D1117",
   "enableNotifications": true,
   "startUrl": "/workconnect-platform/",
-  "iconUrl": "https://abuelkher3344-del.github.io/workconnect-platform/icons/icon-512.svg",
-  "maskableIconUrl": "https://abuelkher3344-del.github.io/workconnect-platform/icons/icon-512.svg",
+  "iconUrl": "https://abuelkher3344-del.github.io/workconnect-platform/icons/icon-512.png",
+  "maskableIconUrl": "https://abuelkher3344-del.github.io/workconnect-platform/icons/icon-512-maskable.png",
   "splashScreenFadeOutDuration": 250,
   "signingKey": {
     "path": "../../signing/keys/android.keystore",
     "alias": "workconnect"
   },
-  "appVersionName": "1.0.0",
-  "appVersionCode": 1,
+  "appVersionName": "2.0.0",
+  "appVersionCode": 2,
   "shortcuts": [],
   "generatorApp": "bubblewrap-cli",
   "webManifestUrl": "https://abuelkher3344-del.github.io/workconnect-platform/manifest.webmanifest",
   "fallbackType": "customtabs",
   "features": {},
+  "alphaDependencies": {
+    "enabled": false
+  },
+  "enableSiteSettingsShortcut": true,
+  "isChromeOSOnly": false,
+  "isMetaQuest": false,
+  "fullScopeUrl": "https://abuelkher3344-del.github.io/workconnect-platform/",
+  "minSdkVersion": 24,
   "orientation": "default",
-  "minSdkVersion": 21
+  "fingerprints": [
+    {
+      "name": "release",
+      "value": "A5:FC:06:FD:5A:B5:3F:D2:E9:47:3F:1C:14:9A:1D:F1:13:7E:32:2D:68:9F:C9:02:AB:05:9A:3E:D7:99:7C:8E"
+    }
+  ],
+  "additionalTrustedOrigins": [],
+  "retainedBundles": [],
+  "protocolHandlers": [],
+  "fileHandlers": [],
+  "launchHandlerClientMode": "",
+  "displayOverride": [
+    "standalone",
+    "minimal-ui"
+  ],
+  "appVersion": "2.0.0"
 }

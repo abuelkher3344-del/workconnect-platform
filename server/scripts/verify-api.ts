@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import http from 'node:http';
+process.env.NODE_ENV = 'test';
 import { buildServerApp } from '../src/app.js';
+import { env } from '../src/config/env.js';
 import { computeEffectiveStatus } from '../src/services/subscriptionService.js';
 
 async function run(): Promise<void> {
@@ -13,9 +16,9 @@ async function run(): Promise<void> {
 
   async function api(
     path: string,
-    opts?: { method?: string; body?: unknown; token?: string }
-  ): Promise<{ status: number; data: Record<string, unknown> }> {
-    const headers: Record<string, string> = {};
+    opts?: { method?: string; body?: unknown; token?: string; extraHeaders?: Record<string, string> }
+  ): Promise<{ status: number; data: Record<string, unknown>; headers: Headers }> {
+    const headers: Record<string, string> = { ...(opts?.extraHeaders ?? {}) };
     if (opts?.body !== undefined) headers['Content-Type'] = 'application/json';
     if (opts?.token) headers.Authorization = `Bearer ${opts.token}`;
     const res = await fetch(`${baseUrl}${path}`, {
@@ -24,22 +27,31 @@ async function run(): Promise<void> {
       body: opts?.body !== undefined ? JSON.stringify(opts.body) : undefined,
     });
     const data = (await res.json()) as Record<string, unknown>;
-    return { status: res.status, data };
+    return { status: res.status, data, headers: res.headers };
   }
 
   try {
-    // 1. Health & public feed privacy check
+    // 1. Health, security headers & public feed privacy check
     const health = await api('/health');
     assert.equal(health.status, 200);
     assert.equal(health.data.ok, true);
+    assert.equal(health.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(health.headers.get('x-frame-options'), 'DENY');
 
     const publicOpps = await api('/opportunities');
     assert.equal(publicOpps.status, 200);
     const oppList = publicOpps.data.items as Array<Record<string, unknown>>;
     assert.ok(oppList.length >= 10, 'Seeded opportunities should be returned');
+    assert.equal(oppList[0].ownerUserId, undefined, 'Public opportunities must not expose ownerUserId');
     const serializedOpps = JSON.stringify(oppList);
     assert.ok(!serializedOpps.includes('password'), 'Public opportunities must not leak passwords');
     assert.ok(!serializedOpps.includes('198811112222'), 'Public feed must not leak nationalId');
+
+    const publicProjects = await api('/projects');
+    assert.equal(publicProjects.status, 200);
+    const prjList = publicProjects.data.items as Array<Record<string, unknown>>;
+    assert.ok(prjList.length >= 4);
+    assert.equal(prjList[0].ownerUserId, undefined, 'Public projects must not expose ownerUserId');
 
     // 2. Register Worker (#4) & check sequential numbering + Telegram log
     const regWorker = await api('/auth/register', {
@@ -217,6 +229,57 @@ async function run(): Promise<void> {
     const subObj = subReq.data.subscription as Record<string, unknown>;
     assert.equal(subObj.status, 'pending_review');
     assert.equal(subObj.amount, 35000);
+
+    // Duplicate payment reference must be rejected (409)
+    const dupSubRef = await api('/subscriptions/request', {
+      method: 'POST',
+      token: empToken,
+      body: {
+        countryCode: 'IQ',
+        planId: 'projects_enterprise',
+        providerCode: 'superqi_iq',
+        paymentReference: 'SQ-998877',
+      },
+    });
+    assert.equal(dupSubRef.status, 409);
+
+    // Invalid webhook signature must be rejected (401)
+    const badWebhook = await api('/payments/webhook/superqi_iq', {
+      method: 'POST',
+      body: { subscriptionId: subObj.id, eventStatus: 'paid' },
+      extraHeaders: { 'x-payment-signature': 'deadbeef' },
+    });
+    assert.equal(badWebhook.status, 401);
+
+    // Valid raw-body HMAC webhook activates another pending subscription
+    const secondSub = await api('/subscriptions/request', {
+      method: 'POST',
+      token: workerToken,
+      body: {
+        countryCode: 'IQ',
+        planId: 'worker_plus',
+        providerCode: 'zaincash_iq',
+        paymentReference: 'ZC-774411',
+      },
+    });
+    assert.equal(secondSub.status, 201);
+    const secondSubId = String((secondSub.data.subscription as Record<string, unknown>).id);
+    const webhookPayload = JSON.stringify({ subscriptionId: secondSubId, eventStatus: 'paid' });
+    const validSig = crypto
+      .createHmac('sha256', env.paymentWebhookSecret)
+      .update(webhookPayload)
+      .digest('hex');
+    const goodWebhook = await fetch(`${baseUrl}/payments/webhook/zaincash_iq`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-payment-signature': validSig,
+      },
+      body: webhookPayload,
+    });
+    assert.equal(goodWebhook.status, 200);
+    const goodWebhookJson = (await goodWebhook.json()) as { subscription: Record<string, unknown> };
+    assert.equal(goodWebhookJson.subscription.status, 'active');
 
     // 8. Admin logs in, reviews users (sees decrypted nationalId), activates subscription, and suspends user
     const adminLogin = await api('/auth/login', {

@@ -4,6 +4,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { env } from './config/env.js';
 import { createDatabase } from './db/database.js';
 import { seedDatabase } from './db/seed.js';
+import { securityHeadersMiddleware } from './middleware/security.js';
 import { createAdminRouter } from './routes/admin.routes.js';
 import { createApplicationsRouter } from './routes/applications.routes.js';
 import { createAuthRouter } from './routes/auth.routes.js';
@@ -28,6 +29,8 @@ export function buildServerApp(options?: { dbPath?: string }): {
     .map((s) => s.trim())
     .filter(Boolean);
 
+  app.use(securityHeadersMiddleware);
+
   app.use(
     cors({
       origin: (origin, callback) => {
@@ -35,13 +38,31 @@ export function buildServerApp(options?: { dbPath?: string }): {
           callback(null, true);
           return;
         }
-        callback(null, true); // Allow local dev/capacitor origins cleanly
+        const isLocalDevOrigin =
+          env.nodeEnv !== 'production' &&
+          (origin.startsWith('http://localhost:') ||
+            origin.startsWith('http://127.0.0.1:') ||
+            origin === 'capacitor://localhost' ||
+            origin === 'https://localhost');
+
+        if (isLocalDevOrigin) {
+          callback(null, true);
+          return;
+        }
+        callback(new Error('Not allowed by CORS policy'));
       },
       credentials: true,
     })
   );
 
-  app.use(express.json({ limit: '1mb' }));
+  app.use(
+    express.json({
+      limit: '1mb',
+      verify: (req, _res, buf) => {
+        (req as express.Request).rawBody = buf.toString('utf8');
+      },
+    })
+  );
 
   app.get('/api/health', (_req, res) => {
     const userCount = (db.prepare('SELECT COUNT(*) AS c FROM users').get() as { c: number }).c;
@@ -72,6 +93,10 @@ export function buildServerApp(options?: { dbPath?: string }): {
       res: express.Response,
       _next: express.NextFunction
     ) => {
+      if (err.message === 'Not allowed by CORS policy') {
+        res.status(403).json({ error: 'المصدر غير مسموح به (CORS).' });
+        return;
+      }
       console.error('[Server Error]', err);
       res.status(500).json({ error: 'حدث خطأ غير متوقع في الخادم.' });
     }

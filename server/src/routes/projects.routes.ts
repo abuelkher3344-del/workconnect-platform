@@ -32,7 +32,7 @@ interface ProjectRow {
   posted_at: string;
 }
 
-function mapProject(row: ProjectRow) {
+function mapProject(row: ProjectRow, includeOwner = false) {
   let includedAssets: string[] = [];
   try {
     includedAssets = JSON.parse(row.included_assets_json) as string[];
@@ -43,7 +43,7 @@ function mapProject(row: ProjectRow) {
   return {
     id: row.id,
     refCode: row.ref_code,
-    ownerUserId: row.owner_user_id,
+    ...(includeOwner ? { ownerUserId: row.owner_user_id } : {}),
     title: row.title,
     sector: row.sector,
     askingPrice: Number(row.asking_price),
@@ -73,7 +73,7 @@ export function createProjectsRouter(db: DatabaseSync, telegram: TelegramService
       .prepare("SELECT * FROM projects_for_sale WHERE moderation_status = 'active' ORDER BY posted_at DESC")
       .all() as unknown as ProjectRow[];
 
-    res.json({ items: rows.map(mapProject) });
+    res.json({ items: rows.map((r) => mapProject(r, false)) });
   });
 
   // Employer's own projects
@@ -82,7 +82,7 @@ export function createProjectsRouter(db: DatabaseSync, telegram: TelegramService
       .prepare('SELECT * FROM projects_for_sale WHERE owner_user_id = ? ORDER BY posted_at DESC')
       .all(req.authUser!.id) as unknown as ProjectRow[];
 
-    res.json({ items: rows.map(mapProject) });
+    res.json({ items: rows.map((r) => mapProject(r, true)) });
   });
 
   // Only Employer or Admin can create projects for sale
@@ -173,7 +173,7 @@ export function createProjectsRouter(db: DatabaseSync, telegram: TelegramService
     });
 
     res.status(201).json({
-      project: mapProject(created),
+      project: mapProject(created, true),
       telegramNotification,
     });
   });
@@ -212,7 +212,7 @@ export function createProjectsRouter(db: DatabaseSync, telegram: TelegramService
     const updated = db
       .prepare('SELECT * FROM projects_for_sale WHERE id = ?')
       .get(id) as unknown as ProjectRow;
-    res.json({ project: mapProject(updated) });
+    res.json({ project: mapProject(updated, true) });
   });
 
   router.delete('/:id', requireAuth, requireRole('employer', 'admin'), (req, res) => {

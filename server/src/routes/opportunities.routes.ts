@@ -34,7 +34,7 @@ interface OpportunityRow {
   posted_at: string;
 }
 
-function mapPublicOpportunity(row: OpportunityRow) {
+function mapOpportunity(row: OpportunityRow, includeOwner = false) {
   let requirements: string[] = [];
   try {
     requirements = JSON.parse(row.requirements_json) as string[];
@@ -45,7 +45,7 @@ function mapPublicOpportunity(row: OpportunityRow) {
   return {
     id: row.id,
     refCode: row.ref_code,
-    ownerUserId: row.owner_user_id,
+    ...(includeOwner ? { ownerUserId: row.owner_user_id } : {}),
     title: row.title,
     roleBand: row.role_band,
     sector: row.sector,
@@ -105,7 +105,7 @@ export function createOpportunitiesRouter(
     const rows = db.prepare(sql).all(...params) as unknown as OpportunityRow[];
 
     res.json({
-      items: rows.map(mapPublicOpportunity),
+      items: rows.map((r) => mapOpportunity(r, false)),
     });
   });
 
@@ -115,7 +115,7 @@ export function createOpportunitiesRouter(
       .prepare('SELECT * FROM opportunities WHERE owner_user_id = ? ORDER BY posted_at DESC')
       .all(req.authUser!.id) as unknown as OpportunityRow[];
 
-    res.json({ items: rows.map(mapPublicOpportunity) });
+    res.json({ items: rows.map((r) => mapOpportunity(r, true)) });
   });
 
   // Create opportunity (Employer posts hiring; Worker posts seeking_work)
@@ -217,7 +217,7 @@ export function createOpportunitiesRouter(
     });
 
     res.status(201).json({
-      item: mapPublicOpportunity(created),
+      item: mapOpportunity(created, true),
       telegramNotification,
     });
   });
@@ -253,7 +253,7 @@ export function createOpportunitiesRouter(
     const updated = db
       .prepare('SELECT * FROM opportunities WHERE id = ?')
       .get(id) as unknown as OpportunityRow;
-    res.json({ item: mapPublicOpportunity(updated) });
+    res.json({ item: mapOpportunity(updated, true) });
   });
 
   router.delete('/:id', requireAuth, (req, res) => {

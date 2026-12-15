@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { Router } from 'express';
 import type { DatabaseSync } from 'node:sqlite';
 import { buildAuthMiddleware } from '../middleware/auth.js';
+import { createRateLimiter } from '../middleware/security.js';
 import {
   decryptField,
   encryptField,
@@ -56,7 +57,19 @@ export function createAuthRouter(db: DatabaseSync, telegram: TelegramService): R
   const router = Router();
   const { requireAuth } = buildAuthMiddleware(db);
 
-  router.post('/register', async (req, res) => {
+  const registerLimiter = createRateLimiter({
+    windowMs: 15 * 60 * 1000,
+    maxRequests: 15,
+    message: 'تم تجاوز الحد المسموح لمحاولات إنشاء الحسابات مؤقتاً. حاول بعد قليل.',
+  });
+
+  const loginLimiter = createRateLimiter({
+    windowMs: 15 * 60 * 1000,
+    maxRequests: 25,
+    message: 'تم تجاوز الحد المسموح لمحاولات تسجيل الدخول مؤقتاً. حاول بعد قليل.',
+  });
+
+  router.post('/register', registerLimiter, async (req, res) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
     const validation = validateRegisterBody(body);
 
@@ -181,7 +194,7 @@ export function createAuthRouter(db: DatabaseSync, telegram: TelegramService): R
     });
   });
 
-  router.post('/login', (req, res) => {
+  router.post('/login', loginLimiter, (req, res) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
     const phone = normalizePhone(body.phone);
     const password = typeof body.password === 'string' ? body.password : '';
