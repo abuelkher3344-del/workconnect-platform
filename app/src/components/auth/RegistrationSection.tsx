@@ -382,42 +382,34 @@ export function RegistrationSection({ onNavigateToSection }: RegistrationSection
                 {loginLoading ? 'جاري التحقق...' : 'دخول آمن'}
               </button>
 
-              {/* Quick Demo Test Accounts Helper */}
-              <div className="rounded-xl border border-subtle bg-elevated/60 p-3.5 text-[11px] text-ink-secondary">
-                <p className="mb-1.5 font-bold text-ink-primary">حسابات الاختبار الجاهزة محلياً:</p>
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setLoginPhone('07702222222');
-                      setLoginPassword('Worker123');
-                    }}
-                    className="rounded-lg border border-subtle bg-surface px-2.5 py-1 hover:border-accent"
-                  >
-                    عامل (07702222222)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setLoginPhone('07701111111');
-                      setLoginPassword('Employer123');
-                    }}
-                    className="rounded-lg border border-subtle bg-surface px-2.5 py-1 hover:border-accent"
-                  >
-                    صاحب عمل (07701111111)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setLoginPhone('07700000000');
-                      setLoginPassword('Admin@12345');
-                    }}
-                    className="rounded-lg border border-subtle bg-surface px-2.5 py-1 hover:border-accent"
-                  >
-                    الإدارة (07700000000)
-                  </button>
+              {/* Quick Demo Test Accounts Helper (Dev Mode Only - zero admin credentials) */}
+              {import.meta.env.DEV && (
+                <div className="rounded-xl border border-subtle bg-elevated/60 p-3.5 text-[11px] text-ink-secondary">
+                  <p className="mb-1.5 font-bold text-ink-primary">حسابات المعاينة السريعة (وضع التطوير):</p>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLoginPhone('07702222222');
+                        setLoginPassword('Worker123');
+                      }}
+                      className="rounded-lg border border-subtle bg-surface px-2.5 py-1 hover:border-accent"
+                    >
+                      عامل تجريبي (07702222222)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLoginPhone('07701111111');
+                        setLoginPassword('Employer123');
+                      }}
+                      className="rounded-lg border border-subtle bg-surface px-2.5 py-1 hover:border-accent"
+                    >
+                      صاحب عمل تجريبي (07701111111)
+                    </button>
+                  </div>
                 </div>
-              </div>
+              )}
             </form>
           ) : (
             <form

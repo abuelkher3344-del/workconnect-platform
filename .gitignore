@@ -10,6 +10,7 @@ app/dist/
 server/dist/
 dist/
 build/
+final-release-package/
 releases/
 aab/
 *.aab

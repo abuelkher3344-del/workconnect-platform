@@ -284,7 +284,7 @@ async function run(): Promise<void> {
     // 8. Admin logs in, reviews users (sees decrypted nationalId), activates subscription, and suspends user
     const adminLogin = await api('/auth/login', {
       method: 'POST',
-      body: { phone: '07700000000', password: 'Admin@12345' },
+      body: { phone: env.adminPhone, password: env.adminPassword },
     });
     assert.equal(adminLogin.status, 200);
     const adminToken = String(adminLogin.data.token);

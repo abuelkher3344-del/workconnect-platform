@@ -86,6 +86,9 @@ npm.cmd run build
 # بناء نسخة الويب النهائية إلى D:\Projects\WorkConnectPlatform\build\web
 powershell -ExecutionPolicy Bypass -File D:\Projects\WorkConnectPlatform\mobile\scripts\build-web.ps1
 
-# تصدير حزمة AAB الموقّعة إلى D:\Projects\WorkConnectPlatform\build\releases\aab
+# تصدير حزمة AAB و APK الموقّعة إلى D:\Projects\WorkConnectPlatform\build\releases\aab
 powershell -ExecutionPolicy Bypass -File D:\Projects\WorkConnectPlatform\mobile\scripts\build-aab.ps1
+
+# تجميع حزمة النشر النهائية الموحّدة في D:\Projects\WorkConnectPlatform\final-release-package
+powershell -ExecutionPolicy Bypass -File D:\Projects\WorkConnectPlatform\mobile\scripts\assemble-release-package.ps1
 ```
