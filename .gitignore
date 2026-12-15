@@ -1,17 +1,25 @@
 # Dependencies
 node_modules/
 app/node_modules/
+server/node_modules/
 .pnp
 .pnp.js
 
 # Build & Release Outputs
 app/dist/
+server/dist/
 dist/
 build/
 releases/
 aab/
 *.aab
 *.apk
+
+# Database & Runtime Data
+server/data/
+*.db
+*.db-wal
+*.db-shm
 
 # Signing Keys & Sensitive Credentials
 signing/keys/
@@ -24,6 +32,8 @@ signing-info.txt
 
 # Environment Files
 .env
+server/.env
+app/.env
 .env.local
 .env.*.local
 

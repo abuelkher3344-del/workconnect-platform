@@ -8,7 +8,9 @@ import {
   MapPin,
   Tag,
 } from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
 import { SECTOR_LABELS, SHIFT_LABELS } from '../../data/locations.seed';
+import { apiRequest } from '../../services/apiClient';
 import { formatRelativeDate, formatSalaryRange } from '../../services/formatters';
 import type { Opportunity } from '../../types';
 import { Badge } from '../ui/Badge';
@@ -18,20 +20,53 @@ interface OpportunityDetailModalProps {
   opportunity: Opportunity | null;
   onClose: () => void;
   onGoToRegister: () => void;
+  onApplicationSubmitted?: () => void;
 }
 
 export function OpportunityDetailModal({
   opportunity,
   onClose,
   onGoToRegister,
+  onApplicationSubmitted,
 }: OpportunityDetailModalProps) {
-  const [applied, setApplied] = useState(false);
+  const { user } = useAuth();
+  const [note, setNote] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [appliedMessage, setAppliedMessage] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
 
   if (!opportunity) return null;
 
   const handleClose = () => {
-    setApplied(false);
+    setAppliedMessage('');
+    setErrorMsg('');
+    setNote('');
     onClose();
+  };
+
+  const handleApply = async () => {
+    if (!user) {
+      handleClose();
+      onGoToRegister();
+      return;
+    }
+
+    setSubmitting(true);
+    setErrorMsg('');
+    try {
+      await apiRequest(`/opportunities/${opportunity.id}/apply`, {
+        method: 'POST',
+        body: { note },
+      });
+      setAppliedMessage(
+        `تم إرسال طلبك لهذه الفرصة (${opportunity.refCode}) بنجاح. يمكن لصاحب العمل مراجعة طلبك والتواصل معك.`
+      );
+      onApplicationSubmitted?.();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'تعذر إرسال الطلب.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -117,30 +152,63 @@ export function OpportunityDetailModal({
           </ul>
         </div>
 
-        {applied ? (
-          <div className="rounded-xl border border-emerald-300 bg-emerald-50 p-3.5 text-sm text-emerald-800 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-200">
-            تم تسجيل طلب الاهتمام لهذه الفرصة ({opportunity.refCode}). تأكد من إتمام تسجيل حسابك ليتم ربطك مباشرة عبر الإدارة.
+        {user?.role === 'worker' && !appliedMessage && (
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-ink-secondary">
+              ملاحظة سريعة لصاحب العمل (اختياري)
+            </label>
+            <input
+              type="text"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="مثال: لدي خبرة 5 سنوات في الصمون الحجري ومستعد للمباشرة غداً"
+              className="w-full rounded-xl border border-subtle bg-elevated/70 px-3 py-2 text-sm text-ink-primary focus:border-accent focus:bg-surface focus:outline-none"
+            />
           </div>
-        ) : null}
+        )}
+
+        {errorMsg && (
+          <div className="rounded-xl border border-rose-300 bg-rose-50 p-3 text-xs text-rose-700 dark:border-rose-800/60 dark:bg-rose-950/40 dark:text-rose-200">
+            {errorMsg}
+          </div>
+        )}
+
+        {appliedMessage && (
+          <div className="rounded-xl border border-emerald-300 bg-emerald-50 p-3.5 text-sm text-emerald-800 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-200">
+            {appliedMessage}
+          </div>
+        )}
 
         <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-subtle pt-4">
-          <button
-            type="button"
-            onClick={() => {
-              handleClose();
-              onGoToRegister();
-            }}
-            className="calm-transition rounded-xl border border-subtle bg-elevated px-4 py-2.5 text-xs font-semibold text-ink-primary hover:border-strong"
-          >
-            تسجيل حساب جديد للتواصل
-          </button>
-          <button
-            type="button"
-            onClick={() => setApplied(true)}
-            className="calm-transition rounded-xl bg-accent px-5 py-2.5 text-xs font-semibold text-white hover:bg-accent-hover"
-          >
-            {applied ? 'تم إرسال الطلب ✓' : 'تقديم / طلب تواصل فوري'}
-          </button>
+          {!user ? (
+            <button
+              type="button"
+              onClick={() => {
+                handleClose();
+                onGoToRegister();
+              }}
+              className="calm-transition rounded-xl bg-accent px-5 py-2.5 text-xs font-semibold text-white hover:bg-accent-hover"
+            >
+              سجّل الدخول أو أنشئ حساب عامل للتقديم
+            </button>
+          ) : user.role === 'worker' ? (
+            <button
+              type="button"
+              disabled={submitting || Boolean(appliedMessage)}
+              onClick={handleApply}
+              className="calm-transition rounded-xl bg-accent px-5 py-2.5 text-xs font-semibold text-white hover:bg-accent-hover disabled:opacity-60"
+            >
+              {submitting
+                ? 'جاري إرسال الطلب...'
+                : appliedMessage
+                  ? 'تم إرسال الطلب ✓'
+                  : 'تقديم طلب توظيف الآن'}
+            </button>
+          ) : (
+            <span className="text-xs text-ink-muted">
+              تقديم طلبات التوظيف متاح لحسابات العمال فقط.
+            </span>
+          )}
         </div>
       </div>
     </Modal>

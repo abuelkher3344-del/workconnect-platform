@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
+import { useAuth } from '../../context/AuthContext';
 import { GOVERNORATES, SECTORS } from '../../data/locations.seed';
+import { apiRequest } from '../../services/apiClient';
 import { sanitizeText, validateOpportunityForm } from '../../services/validation';
 import type { CurrencyCode, ListingIntent, Opportunity, SectorId, ShiftType } from '../../types';
 import { Modal } from '../ui/Modal';
@@ -10,12 +12,17 @@ interface PublishOpportunityModalProps {
   onPublish: (item: Opportunity) => void;
 }
 
+const ROLE_PRESETS = ['خباز', 'شلاع', 'عجان', 'وكيل', 'بادو', 'شيف مشويات', 'موظف استقبال', 'محاسب'];
+
 export function PublishOpportunityModal({
   open,
   onClose,
   onPublish,
 }: PublishOpportunityModalProps) {
-  const [intent, setIntent] = useState<ListingIntent>('hiring');
+  const { user } = useAuth();
+  const isWorker = user?.role === 'worker';
+
+  const [intent, setIntent] = useState<ListingIntent>(isWorker ? 'seeking_work' : 'hiring');
   const [title, setTitle] = useState('');
   const [roleBand, setRoleBand] = useState('');
   const [sector, setSector] = useState<SectorId>('samoon_ovens');
@@ -24,14 +31,16 @@ export function PublishOpportunityModal({
   const [salaryMin, setSalaryMin] = useState('900000');
   const [salaryMax, setSalaryMax] = useState('1150000');
   const [currency, setCurrency] = useState<CurrencyCode>('IQD');
-  const [governorate, setGovernorate] = useState('بغداد');
+  const [governorate, setGovernorate] = useState(user?.governorate ?? 'بغداد');
   const [district, setDistrict] = useState('');
-  const [employerOrWorkerName, setEmployerOrWorkerName] = useState('');
+  const [employerOrWorkerName, setEmployerOrWorkerName] = useState(user?.fullName ?? '');
   const [summary, setSummary] = useState('');
   const [requirementsRaw, setRequirementsRaw] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [serverError, setServerError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const minVal = Number(salaryMin) || 0;
     const maxVal = Number(salaryMax) || minVal;
@@ -41,7 +50,7 @@ export function PublishOpportunityModal({
       roleBand,
       governorate,
       district,
-      employerOrWorkerName,
+      employerOrWorkerName: employerOrWorkerName || user?.fullName || '',
       shiftHours,
       salaryMin: minVal,
       salaryMax: maxVal,
@@ -53,77 +62,101 @@ export function PublishOpportunityModal({
       return;
     }
 
-    const randomCode = Math.floor(1100 + Math.random() * 8800);
+    setSubmitting(true);
+    setServerError('');
+    setErrors({});
+
     const requirements = requirementsRaw
       .split('\n')
       .map((line) => sanitizeText(line))
       .filter(Boolean);
 
-    const newItem: Opportunity = {
-      id: `opp-${Date.now()}`,
-      refCode: `WC-JOB-${randomCode}`,
-      title: sanitizeText(title),
-      roleBand: sanitizeText(roleBand),
-      sector,
-      intent,
-      shiftType,
-      shiftHours: sanitizeText(shiftHours),
-      salaryMin: minVal,
-      salaryMax: maxVal,
-      currency,
-      governorate,
-      district: sanitizeText(district),
-      employerOrWorkerName: sanitizeText(employerOrWorkerName),
-      summary: sanitizeText(summary),
-      requirements:
-        requirements.length > 0 ? requirements : ['التزام بالمواعيد والعمل الجماعي'],
-      postedAt: new Date().toISOString(),
-      verified: false,
-      featured: false,
-    };
+    try {
+      const res = await apiRequest<{ item: Opportunity }>('/opportunities', {
+        method: 'POST',
+        body: {
+          title: sanitizeText(title),
+          roleBand: sanitizeText(roleBand),
+          sector,
+          intent: isWorker ? 'seeking_work' : intent,
+          shiftType,
+          shiftHours: sanitizeText(shiftHours),
+          salaryMin: minVal,
+          salaryMax: maxVal,
+          currency,
+          governorate,
+          district: sanitizeText(district),
+          employerOrWorkerName: sanitizeText(employerOrWorkerName || user?.fullName || ''),
+          summary: sanitizeText(summary),
+          requirements,
+        },
+      });
 
-    onPublish(newItem);
-    setTitle('');
-    setRoleBand('');
-    setDistrict('');
-    setEmployerOrWorkerName('');
-    setSummary('');
-    setRequirementsRaw('');
-    setErrors({});
-    onClose();
+      onPublish(res.item);
+      setTitle('');
+      setRoleBand('');
+      setDistrict('');
+      setSummary('');
+      setRequirementsRaw('');
+      onClose();
+    } catch (err) {
+      setServerError(err instanceof Error ? err.message : 'تعذر نشر الإعلان في الخادم.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
     <Modal
       open={open}
       onClose={onClose}
-      title="نشر فرصة عمل أو طلب توظيف"
-      subtitle="سيظهر الإعلان فوراً في لوحة الفرص ويدعم البحث والفلترة المتقدمة"
+      title={isWorker ? 'نشر طلب عمل (عامل متاح)' : 'نشر فرصة عمل جديدة'}
+      subtitle="يُحفظ الإعلان مباشرة في قاعدة البيانات ويُرسل تنبيه منظم لتليجرام الإدارة"
     >
       <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            onClick={() => setIntent('hiring')}
-            className={`calm-transition rounded-xl border py-2.5 text-xs font-semibold ${
-              intent === 'hiring'
-                ? 'border-accent bg-accent-soft text-accent'
-                : 'border-subtle bg-elevated text-ink-secondary'
-            }`}
-          >
-            صاحب عمل يطلب عمالاً
-          </button>
-          <button
-            type="button"
-            onClick={() => setIntent('seeking_work')}
-            className={`calm-transition rounded-xl border py-2.5 text-xs font-semibold ${
-              intent === 'seeking_work'
-                ? 'border-accent bg-accent-soft text-accent'
-                : 'border-subtle bg-elevated text-ink-secondary'
-            }`}
-          >
-            عامل يبحث عن فرصة
-          </button>
+        {!isWorker && (
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => setIntent('hiring')}
+              className={`calm-transition rounded-xl border py-2.5 text-xs font-semibold ${
+                intent === 'hiring'
+                  ? 'border-accent bg-accent-soft text-accent'
+                  : 'border-subtle bg-elevated text-ink-secondary'
+              }`}
+            >
+              صاحب عمل يطلب عمالاً
+            </button>
+            <button
+              type="button"
+              onClick={() => setIntent('seeking_work')}
+              className={`calm-transition rounded-xl border py-2.5 text-xs font-semibold ${
+                intent === 'seeking_work'
+                  ? 'border-accent bg-accent-soft text-accent'
+                  : 'border-subtle bg-elevated text-ink-secondary'
+              }`}
+            >
+              طلب كفاءة / عمل
+            </button>
+          </div>
+        )}
+
+        <div>
+          <span className="mb-1.5 block text-[11px] font-semibold text-ink-muted">
+            اختصارات المسمى / البند الوظيفي:
+          </span>
+          <div className="flex flex-wrap gap-1.5">
+            {ROLE_PRESETS.map((preset) => (
+              <button
+                key={preset}
+                type="button"
+                onClick={() => setRoleBand(`${preset} (بند التشغيل)`)}
+                className="rounded-lg border border-subtle bg-elevated/70 px-2.5 py-1 text-[11px] text-ink-secondary hover:border-accent hover:text-accent"
+              >
+                {preset}
+              </button>
+            ))}
+          </div>
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -135,7 +168,7 @@ export function PublishOpportunityModal({
               type="text"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="مثال: مطلوب خباز صمون حجري لفرن في الكرادة"
+              placeholder="مثال: مطلوب خباز وشلاع صمون حجري لفرن في الكرادة"
               className="w-full rounded-xl border border-subtle bg-elevated/70 px-3 py-2 text-sm text-ink-primary focus:border-accent focus:bg-surface focus:outline-none"
             />
             {errors.title && <p className="mt-1 text-xs text-rose-500">{errors.title}</p>}
@@ -143,13 +176,13 @@ export function PublishOpportunityModal({
 
           <div>
             <label className="mb-1 block text-xs font-semibold text-ink-secondary">
-              البند / التخصص الوظيفي *
+              البند / المسمى الوظيفي *
             </label>
             <input
               type="text"
               value={roleBand}
               onChange={(e) => setRoleBand(e.target.value)}
-              placeholder="مثال: أسطى فرن (بند التشغيل الصباحي)"
+              placeholder="مثال: خباز / عجان / وكيل / بادو"
               className="w-full rounded-xl border border-subtle bg-elevated/70 px-3 py-2 text-sm text-ink-primary focus:border-accent focus:bg-surface focus:outline-none"
             />
             {errors.roleBand && <p className="mt-1 text-xs text-rose-500">{errors.roleBand}</p>}
@@ -240,9 +273,6 @@ export function PublishOpportunityModal({
                 <option value="USD">USD</option>
               </select>
             </div>
-            {errors.salaryMax && (
-              <p className="col-span-3 text-xs text-rose-500">{errors.salaryMax}</p>
-            )}
           </div>
 
           <div>
@@ -276,18 +306,14 @@ export function PublishOpportunityModal({
 
           <div className="sm:col-span-2">
             <label className="mb-1 block text-xs font-semibold text-ink-secondary">
-              اسم المنشأة أو مقدم الطلب *
+              اسم المنشأة أو صاحب الطلب *
             </label>
             <input
               type="text"
               value={employerOrWorkerName}
               onChange={(e) => setEmployerOrWorkerName(e.target.value)}
-              placeholder="مثال: أفران النخبة الحديثة"
               className="w-full rounded-xl border border-subtle bg-elevated/70 px-3 py-2 text-sm text-ink-primary focus:border-accent focus:bg-surface focus:outline-none"
             />
-            {errors.employerOrWorkerName && (
-              <p className="mt-1 text-xs text-rose-500">{errors.employerOrWorkerName}</p>
-            )}
           </div>
 
           <div className="sm:col-span-2">
@@ -312,11 +338,16 @@ export function PublishOpportunityModal({
               rows={2}
               value={requirementsRaw}
               onChange={(e) => setRequirementsRaw(e.target.value)}
-              placeholder="خبرة لا تقل عن سنتين&#10;الالتزام بالنظافة والسلامة"
               className="w-full rounded-xl border border-subtle bg-elevated/70 px-3 py-2 text-sm text-ink-primary focus:border-accent focus:bg-surface focus:outline-none"
             />
           </div>
         </div>
+
+        {serverError && (
+          <div className="rounded-xl border border-rose-300 bg-rose-50 p-3 text-xs text-rose-700 dark:border-rose-800/60 dark:bg-rose-950/40 dark:text-rose-200">
+            {serverError}
+          </div>
+        )}
 
         <div className="flex justify-end gap-2 border-t border-subtle pt-4">
           <button
@@ -328,9 +359,10 @@ export function PublishOpportunityModal({
           </button>
           <button
             type="submit"
-            className="rounded-xl bg-accent px-5 py-2 text-xs font-semibold text-white hover:bg-accent-hover"
+            disabled={submitting}
+            className="rounded-xl bg-accent px-5 py-2 text-xs font-semibold text-white hover:bg-accent-hover disabled:opacity-60"
           >
-            نشر الإعلان الآن
+            {submitting ? 'جاري النشر...' : 'نشر الإعلان الآن'}
           </button>
         </div>
       </form>

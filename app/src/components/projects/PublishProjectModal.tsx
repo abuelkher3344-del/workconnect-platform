@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
+import { useAuth } from '../../context/AuthContext';
 import { GOVERNORATES, SECTORS } from '../../data/locations.seed';
+import { apiRequest } from '../../services/apiClient';
 import { sanitizeText, validateProjectForm } from '../../services/validation';
 import type { CurrencyCode, ProjectForSale, SectorId, ShiftType } from '../../types';
 import { Modal } from '../ui/Modal';
@@ -11,23 +13,26 @@ interface PublishProjectModalProps {
 }
 
 export function PublishProjectModal({ open, onClose, onPublish }: PublishProjectModalProps) {
+  const { user } = useAuth();
   const [title, setTitle] = useState('');
   const [sector, setSector] = useState<SectorId>('samoon_ovens');
   const [askingPrice, setAskingPrice] = useState('75000000');
   const [currency, setCurrency] = useState<CurrencyCode>('IQD');
   const [monthlyRevenueEstimate, setMonthlyRevenueEstimate] = useState('');
-  const [governorate, setGovernorate] = useState('بغداد');
+  const [governorate, setGovernorate] = useState(user?.governorate ?? 'بغداد');
   const [district, setDistrict] = useState('');
   const [areaSqm, setAreaSqm] = useState('150');
   const [staffCapacity, setStaffCapacity] = useState('6');
   const [shiftOperation, setShiftOperation] = useState<ShiftType>('double_shift');
-  const [ownerName, setOwnerName] = useState('');
+  const [ownerName, setOwnerName] = useState(user?.fullName ?? '');
   const [status, setStatus] = useState<'available' | 'negotiable'>('negotiable');
   const [summary, setSummary] = useState('');
   const [assetsRaw, setAssetsRaw] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [serverError, setServerError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const priceNum = Number(askingPrice) || 0;
 
@@ -35,7 +40,7 @@ export function PublishProjectModal({ open, onClose, onPublish }: PublishProject
       title,
       governorate,
       district,
-      ownerName,
+      ownerName: ownerName || user?.fullName || '',
       askingPrice: priceNum,
       monthlyRevenueEstimate,
       summary,
@@ -46,41 +51,48 @@ export function PublishProjectModal({ open, onClose, onPublish }: PublishProject
       return;
     }
 
-    const randomCode = Math.floor(300 + Math.random() * 699);
+    setSubmitting(true);
+    setErrors({});
+    setServerError('');
+
     const assets = assetsRaw
       .split('\n')
       .map((line) => sanitizeText(line))
       .filter(Boolean);
 
-    const newProject: ProjectForSale = {
-      id: `prj-${Date.now()}`,
-      refCode: `WC-PRJ-${randomCode}`,
-      title: sanitizeText(title),
-      sector,
-      askingPrice: priceNum,
-      currency,
-      monthlyRevenueEstimate: sanitizeText(monthlyRevenueEstimate),
-      governorate,
-      district: sanitizeText(district),
-      areaSqm: Math.max(20, Number(areaSqm) || 100),
-      staffCapacity: Math.max(1, Number(staffCapacity) || 4),
-      shiftOperation,
-      ownerName: sanitizeText(ownerName),
-      summary: sanitizeText(summary),
-      includedAssets: assets.length > 0 ? assets : ['تجهيزات ومعدات تشغيل كاملة'],
-      postedAt: new Date().toISOString(),
-      status,
-    };
+    try {
+      const res = await apiRequest<{ project: ProjectForSale }>('/projects', {
+        method: 'POST',
+        body: {
+          title: sanitizeText(title),
+          sector,
+          askingPrice: priceNum,
+          currency,
+          monthlyRevenueEstimate: sanitizeText(monthlyRevenueEstimate),
+          governorate,
+          district: sanitizeText(district),
+          areaSqm: Math.max(20, Number(areaSqm) || 100),
+          staffCapacity: Math.max(1, Number(staffCapacity) || 4),
+          shiftOperation,
+          ownerName: sanitizeText(ownerName || user?.fullName || ''),
+          status,
+          summary: sanitizeText(summary),
+          includedAssets: assets,
+        },
+      });
 
-    onPublish(newProject);
-    setTitle('');
-    setDistrict('');
-    setOwnerName('');
-    setMonthlyRevenueEstimate('');
-    setSummary('');
-    setAssetsRaw('');
-    setErrors({});
-    onClose();
+      onPublish(res.project);
+      setTitle('');
+      setDistrict('');
+      setMonthlyRevenueEstimate('');
+      setSummary('');
+      setAssetsRaw('');
+      onClose();
+    } catch (err) {
+      setServerError(err instanceof Error ? err.message : 'تعذر إضافة المشروع.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -88,7 +100,7 @@ export function PublishProjectModal({ open, onClose, onPublish }: PublishProject
       open={open}
       onClose={onClose}
       title="إضافة مشروع معروض للبيع"
-      subtitle="قسم مخصص لأصحاب العمل لعرض المخابز والأفران والمطاعم والشركات الجاهزة للبيع"
+      subtitle="متاح حصراً لأصحاب العمل والإدارة — يُحفظ في قاعدة البيانات مع تنبيه فوري للإدارة"
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -259,7 +271,6 @@ export function PublishProjectModal({ open, onClose, onPublish }: PublishProject
               onChange={(e) => setOwnerName(e.target.value)}
               className="w-full rounded-xl border border-subtle bg-elevated/70 px-3 py-2 text-sm text-ink-primary focus:border-accent focus:bg-surface focus:outline-none"
             />
-            {errors.ownerName && <p className="mt-1 text-xs text-rose-500">{errors.ownerName}</p>}
           </div>
 
           <div className="sm:col-span-2">
@@ -283,11 +294,16 @@ export function PublishProjectModal({ open, onClose, onPublish }: PublishProject
               rows={2}
               value={assetsRaw}
               onChange={(e) => setAssetsRaw(e.target.value)}
-              placeholder="بيتان نار حجري&#10;عجانتان&#10;مولدة كهربائية"
               className="w-full rounded-xl border border-subtle bg-elevated/70 px-3 py-2 text-sm text-ink-primary focus:border-accent focus:bg-surface focus:outline-none"
             />
           </div>
         </div>
+
+        {serverError && (
+          <div className="rounded-xl border border-rose-300 bg-rose-50 p-3 text-xs text-rose-700 dark:border-rose-800/60 dark:bg-rose-950/40 dark:text-rose-200">
+            {serverError}
+          </div>
+        )}
 
         <div className="flex justify-end gap-2 border-t border-subtle pt-4">
           <button
@@ -299,9 +315,10 @@ export function PublishProjectModal({ open, onClose, onPublish }: PublishProject
           </button>
           <button
             type="submit"
-            className="rounded-xl bg-accent px-5 py-2 text-xs font-semibold text-white hover:bg-accent-hover"
+            disabled={submitting}
+            className="rounded-xl bg-accent px-5 py-2 text-xs font-semibold text-white hover:bg-accent-hover disabled:opacity-60"
           >
-            نشر المشروع
+            {submitting ? 'جاري النشر...' : 'نشر المشروع'}
           </button>
         </div>
       </form>

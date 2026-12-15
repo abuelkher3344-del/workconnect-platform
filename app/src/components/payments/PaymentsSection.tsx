@@ -1,44 +1,179 @@
-import { useState } from 'react';
-import { CheckCircle2, CreditCard, Globe, Landmark, ShieldCheck, Wallet } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import {
+  CheckCircle2,
+  Clock,
+  CreditCard,
+  Globe,
+  Landmark,
+  Link2,
+  ShieldCheck,
+  Trash2,
+  Wallet,
+} from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
 import { COUNTRY_PAYMENT_PROFILES, SUBSCRIPTION_PLANS } from '../../data/payments.seed';
+import { apiRequest } from '../../services/apiClient';
 import { formatMoney } from '../../services/formatters';
-import { paymentRegistry, type CheckoutIntentResult } from '../../services/paymentGateway';
-import type { CountryCode, PaymentMethod, SubscriptionPlan } from '../../types';
+import type {
+  BoundPaymentMethod,
+  CountryCode,
+  PaymentMethod,
+  SubscriptionInfo,
+  SubscriptionPlan,
+} from '../../types';
 import { Badge } from '../ui/Badge';
 import { Modal } from '../ui/Modal';
 
-const COUNTRY_LIST: CountryCode[] = ['IQ', 'SA', 'AE', 'JO', 'EG', 'INTL'];
+const COUNTRY_LIST: CountryCode[] = ['IQ', 'EG', 'SA', 'AE', 'JO', 'INTL'];
 
-export function PaymentsSection() {
+const SUB_STATUS_META: Record<
+  string,
+  { label: string; tone: 'success' | 'accent' | 'warm' | 'neutral'; desc: string }
+> = {
+  active: {
+    label: 'نشط ومفعّل',
+    tone: 'success',
+    desc: 'اشتراكك ساري المفعول وتم التحقق منه من جهة الخادم.',
+  },
+  pending_review: {
+    label: 'قيد المراجعة',
+    tone: 'accent',
+    desc: 'تم استلام طلب الاشتراك ومرجع الدفع وبانتظار الاعتماد الخادمي أو الإداري.',
+  },
+  grace_period: {
+    label: 'فترة سماح',
+    tone: 'warm',
+    desc: 'انتهى موعد التجديد وأنت حالياً في فترة السماح (3 أيام) قبل التوقف.',
+  },
+  expired: {
+    label: 'منتهي',
+    tone: 'neutral',
+    desc: 'انتهت صلاحية الاشتراك. قم بطلب تجديد جديد لاستعادة المزايا.',
+  },
+  rejected: {
+    label: 'مرفوض',
+    tone: 'warm',
+    desc: 'لم يتم تأكيد عملية الدفع. راجع ملاحظة الإدارة أو أرسل مرجعاً صحيحاً.',
+  },
+};
+
+export function PaymentsSection({ onGoToRegister }: { onGoToRegister?: () => void }) {
+  const { user, subscription, setSubscription } = useAuth();
   const [selectedCountry, setSelectedCountry] = useState<CountryCode>('IQ');
-  const [checkoutPlan, setCheckoutPlan] = useState<SubscriptionPlan | null>(null);
-  const [selectedMethodId, setSelectedMethodId] = useState<string>('');
-  const [subscriberPhone, setSubscriberPhone] = useState('');
-  const [intentResult, setIntentResult] = useState<CheckoutIntentResult | null>(null);
-  const [checkoutError, setCheckoutError] = useState<string>('');
 
-  const profile = paymentRegistry.getCountryProfile(selectedCountry);
+  const [boundMethods, setBoundMethods] = useState<BoundPaymentMethod[]>([]);
+  const [linkProviderCode, setLinkProviderCode] = useState('superqi_iq');
+  const [linkAccountRef, setLinkAccountRef] = useState('');
+  const [linkError, setLinkError] = useState('');
+  const [linking, setLinking] = useState(false);
+
+  const [checkoutPlan, setCheckoutPlan] = useState<SubscriptionPlan | null>(null);
+  const [selectedProviderCode, setSelectedProviderCode] = useState('');
+  const [selectedBoundMethodId, setSelectedBoundMethodId] = useState('');
+  const [paymentReference, setPaymentReference] = useState('');
+  const [checkoutMsg, setCheckoutMsg] = useState('');
+  const [checkoutError, setCheckoutError] = useState('');
+  const [submittingSub, setSubmittingSub] = useState(false);
+
+  const profile = COUNTRY_PAYMENT_PROFILES[selectedCountry];
+
+  const loadSubscriptionAndMethods = useCallback(async () => {
+    if (!user) {
+      setBoundMethods([]);
+      return;
+    }
+    try {
+      const [methodsRes, subRes] = await Promise.all([
+        apiRequest<{ methods: BoundPaymentMethod[] }>('/payments/methods'),
+        apiRequest<{ current: SubscriptionInfo | null }>('/subscriptions/current'),
+      ]);
+      setBoundMethods(methodsRes.methods);
+      setSubscription(subRes.current);
+    } catch {
+      // Ignore network errors
+    }
+  }, [user, setSubscription]);
+
+  useEffect(() => {
+    void loadSubscriptionAndMethods();
+  }, [loadSubscriptionAndMethods]);
+
+  useEffect(() => {
+    const first = profile.methods[0]?.providerCode ?? '';
+    setLinkProviderCode(first);
+  }, [profile]);
 
   const openCheckout = (plan: SubscriptionPlan) => {
+    if (!user) {
+      onGoToRegister?.();
+      return;
+    }
     setCheckoutPlan(plan);
-    setSelectedMethodId(profile.methods[0]?.id ?? '');
-    setIntentResult(null);
+    setSelectedProviderCode(profile.methods[0]?.providerCode ?? '');
+    const matchingBound = boundMethods.find((m) => m.countryCode === selectedCountry);
+    setSelectedBoundMethodId(matchingBound?.id ?? '');
+    setPaymentReference('');
+    setCheckoutMsg('');
     setCheckoutError('');
   };
 
-  const handleConfirmIntent = async () => {
-    if (!checkoutPlan || !selectedMethodId) return;
+  const handleBindMethod = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user) {
+      onGoToRegister?.();
+      return;
+    }
+    setLinkError('');
+    setLinking(true);
     try {
-      setCheckoutError('');
-      const result = await paymentRegistry.createSubscriptionIntent({
-        countryCode: selectedCountry,
-        planId: checkoutPlan.id,
-        methodId: selectedMethodId,
-        subscriberPhone,
+      await apiRequest('/payments/methods', {
+        method: 'POST',
+        body: {
+          countryCode: selectedCountry,
+          providerCode: linkProviderCode,
+          accountReference: linkAccountRef,
+        },
       });
-      setIntentResult(result);
+      setLinkAccountRef('');
+      await loadSubscriptionAndMethods();
     } catch (err) {
-      setCheckoutError(err instanceof Error ? err.message : 'تعذر تهيئة عملية الدفع.');
+      setLinkError(err instanceof Error ? err.message : 'تعذر ربط وسيلة الدفع.');
+    } finally {
+      setLinking(false);
+    }
+  };
+
+  const handleRemoveBoundMethod = async (id: string) => {
+    await apiRequest(`/payments/methods/${id}`, { method: 'DELETE' });
+    await loadSubscriptionAndMethods();
+  };
+
+  const handleRequestSubscription = async () => {
+    if (!checkoutPlan) return;
+    setCheckoutError('');
+    setCheckoutMsg('');
+    setSubmittingSub(true);
+    try {
+      const res = await apiRequest<{ subscription: SubscriptionInfo; message: string }>(
+        '/subscriptions/request',
+        {
+          method: 'POST',
+          body: {
+            countryCode: selectedCountry,
+            planId: checkoutPlan.id,
+            providerCode: selectedProviderCode,
+            paymentMethodId: selectedBoundMethodId || undefined,
+            paymentReference,
+          },
+        }
+      );
+      setSubscription(res.subscription);
+      setCheckoutMsg(res.message);
+      setPaymentReference('');
+    } catch (err) {
+      setCheckoutError(err instanceof Error ? err.message : 'تعذر إرسال طلب الاشتراك.');
+    } finally {
+      setSubmittingSub(false);
     }
   };
 
@@ -54,6 +189,8 @@ export function PaymentsSection() {
     }
   };
 
+  const subMeta = subscription ? SUB_STATUS_META[subscription.status] : null;
+
   return (
     <section className="space-y-6">
       {/* Header + Country Switcher */}
@@ -61,25 +198,24 @@ export function PaymentsSection() {
         <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
           <div>
             <span className="inline-block rounded-full bg-accent-soft px-3 py-1 text-xs font-semibold text-accent">
-              إدارة الاشتراكات وبوابات الدفع
+              الاشتراكات وبوابات الدفع المعتمدة من الخادم
             </span>
             <h1 className="mt-2 text-xl font-bold tracking-tight text-ink-primary sm:text-2xl">
               الباقات الشهرية وطرق الدفع حسب الدولة والعملة
             </h1>
             <p className="mt-1 max-w-2xl text-sm text-ink-secondary">
-              تتكيف الأسعار والمحافظ الإلكترونية والبطاقات المصرفية تلقائياً حسب دولتك، مع بنية
-              برمجية معيارية لربط البوابات الحية بسهولة.
+              تُحسب الأسعار وتُوثق طلبات التفعيل والتجديد من جهة الخادم فقط، مع دعم محافظ العراق
+              ومصر والخليج والدفع الدولي.
             </p>
           </div>
 
           <div className="flex items-center gap-2 rounded-xl border border-subtle bg-elevated/70 px-3.5 py-2 text-xs">
             <Globe className="h-4 w-4 text-accent" />
-            <span className="text-ink-muted">العملة المعتمدة:</span>
+            <span className="text-ink-muted">العملة:</span>
             <span className="font-bold text-ink-primary">{profile.currencyLabel}</span>
           </div>
         </div>
 
-        {/* Country Selector Pills */}
         <div className="mt-5 flex flex-wrap gap-2">
           {COUNTRY_LIST.map((code) => {
             const item = COUNTRY_PAYMENT_PROFILES[code];
@@ -101,6 +237,56 @@ export function PaymentsSection() {
           })}
         </div>
       </div>
+
+      {/* Live Server Subscription Status Banner */}
+      {user && (
+        <div className="rounded-2xl border border-subtle bg-surface p-5 shadow-card">
+          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-sm font-bold text-ink-primary">حالة اشتراكك الحالي</h2>
+                {subMeta ? (
+                  <Badge tone={subMeta.tone}>{subMeta.label}</Badge>
+                ) : (
+                  <Badge tone="neutral">لا يوجد اشتراك نشط</Badge>
+                )}
+              </div>
+              <p className="mt-1 text-xs text-ink-secondary">
+                {subMeta
+                  ? subMeta.desc
+                  : 'اختر إحدى الباقات أدناه وأرسل مرجع الدفع لتفعيل الاشتراك بعد التحقق.'}
+              </p>
+              {subscription?.adminNote && (
+                <p className="mt-1 text-xs font-medium text-accent">
+                  ملاحظة الإدارة: {subscription.adminNote}
+                </p>
+              )}
+            </div>
+
+            {subscription && (
+              <div className="grid grid-cols-2 gap-3 rounded-xl border border-subtle bg-elevated/60 px-4 py-2.5 text-xs">
+                <div>
+                  <p className="text-[11px] text-ink-muted">الباقة والمبلغ</p>
+                  <p className="num-tabular font-bold text-ink-primary">
+                    {formatMoney(subscription.amount, subscription.currency)}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[11px] text-ink-muted">التجديد القادم</p>
+                  <p className="num-tabular flex items-center gap-1 font-semibold text-ink-primary">
+                    <Clock className="h-3.5 w-3.5 text-accent" />
+                    <span>
+                      {subscription.renewsAt
+                        ? new Date(subscription.renewsAt).toLocaleDateString('ar-IQ')
+                        : 'بانتظار التفعيل'}
+                    </span>
+                  </p>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Subscription Plans */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
@@ -149,58 +335,141 @@ export function PaymentsSection() {
                     : 'border border-subtle bg-elevated text-ink-primary hover:border-strong'
                 }`}
               >
-                اختيار الباقة وطريقة الدفع
+                {user ? 'طلب تفعيل الباقة' : 'سجّل الدخول للاشتراك'}
               </button>
             </div>
           );
         })}
       </div>
 
-      {/* Supported Methods for Selected Country */}
-      <div className="rounded-2xl border border-subtle bg-surface p-5 shadow-card sm:p-6">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-base font-bold text-ink-primary">
-              طرق الدفع المتاحة في {profile.countryName}
-            </h2>
-            <p className="text-xs text-ink-muted">
-              محافظ محلية، بطاقات مصرفية، وتحويلات مدعومة عبر سجل بوابات الدفع المعياري
-            </p>
+      {/* Bind Payment Method to User Account */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <div className="rounded-2xl border border-subtle bg-surface p-5 shadow-card lg:col-span-7">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-base font-bold text-ink-primary">
+                وسائل الدفع المدعومة في {profile.countryName}
+              </h2>
+              <p className="text-xs text-ink-muted">
+                جميع وسائل الدفع مربوطة بتحقق الخادم قبل تفعيل أي اشتراك
+              </p>
+            </div>
+            <Badge tone="success">
+              <ShieldCheck className="h-3.5 w-3.5" />
+              <span>تحقق خادمي إلزامي</span>
+            </Badge>
           </div>
-          <Badge tone="success">
-            <ShieldCheck className="h-3.5 w-3.5" />
-            <span>جاهز للتكامل مع بوابات الدفع</span>
-          </Badge>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {profile.methods.map((method) => (
+              <div
+                key={method.id}
+                className="rounded-xl border border-subtle bg-elevated/50 p-3.5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent-soft">
+                    {getCategoryIcon(method.category)}
+                  </div>
+                  <span className="rounded-md bg-surface px-2 py-0.5 text-[10px] font-medium text-ink-muted">
+                    {method.providerCode}
+                  </span>
+                </div>
+                <h3 className="mt-2.5 text-sm font-bold text-ink-primary">{method.name}</h3>
+                <p className="mt-1 text-[11px] text-ink-secondary">{method.settlementTime}</p>
+                <p className="mt-0.5 text-[11px] text-ink-muted">{method.feesNote}</p>
+              </div>
+            ))}
+          </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {profile.methods.map((method) => (
-            <div
-              key={method.id}
-              className="rounded-xl border border-subtle bg-elevated/50 p-3.5"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent-soft">
-                  {getCategoryIcon(method.category)}
-                </div>
-                <span className="rounded-md bg-surface px-2 py-0.5 text-[10px] font-medium text-ink-muted">
-                  {method.providerCode}
-                </span>
-              </div>
-              <h3 className="mt-2.5 text-sm font-bold text-ink-primary">{method.name}</h3>
-              <p className="mt-1 text-[11px] text-ink-secondary">{method.settlementTime}</p>
-              <p className="mt-0.5 text-[11px] text-ink-muted">{method.feesNote}</p>
+        {/* Link Payment Method Form */}
+        <div className="rounded-2xl border border-subtle bg-surface p-5 shadow-card lg:col-span-5">
+          <h3 className="flex items-center gap-2 text-sm font-bold text-ink-primary">
+            <Link2 className="h-4 w-4 text-accent" />
+            <span>ربط وسيلة دفع بحسابك</span>
+          </h3>
+          <p className="mt-1 text-xs text-ink-muted">
+            تُحفظ آخر 4 خانات فقط بشكل مقنّع لتسهيل تجديد الاشتراك.
+          </p>
+
+          <form onSubmit={handleBindMethod} className="mt-4 space-y-3">
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-ink-secondary">
+                الوسيلة ({profile.countryName})
+              </label>
+              <select
+                value={linkProviderCode}
+                onChange={(e) => setLinkProviderCode(e.target.value)}
+                className="w-full rounded-xl border border-subtle bg-elevated/70 px-3 py-2 text-xs text-ink-primary focus:border-accent focus:bg-surface focus:outline-none"
+              >
+                {profile.methods.map((m) => (
+                  <option key={m.providerCode} value={m.providerCode}>
+                    {m.name}
+                  </option>
+                ))}
+              </select>
             </div>
-          ))}
+
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-ink-secondary">
+                رقم المحفظة / الحساب / آخر 4 أرقام
+              </label>
+              <input
+                type="text"
+                dir="ltr"
+                value={linkAccountRef}
+                onChange={(e) => setLinkAccountRef(e.target.value)}
+                placeholder="07701234567"
+                className="num-tabular w-full rounded-xl border border-subtle bg-elevated/70 px-3 py-2 text-left text-sm text-ink-primary focus:border-accent focus:bg-surface focus:outline-none"
+              />
+            </div>
+
+            {linkError && <p className="text-xs text-rose-500">{linkError}</p>}
+
+            <button
+              type="submit"
+              disabled={linking}
+              className="calm-transition w-full rounded-xl bg-accent py-2 text-xs font-semibold text-white hover:bg-accent-hover disabled:opacity-60"
+            >
+              {linking ? 'جاري الربط...' : user ? 'ربط الوسيلة بالحساب' : 'سجّل الدخول للربط'}
+            </button>
+          </form>
+
+          {boundMethods.length > 0 && (
+            <div className="mt-4 space-y-2 border-t border-subtle pt-3">
+              <p className="text-xs font-semibold text-ink-secondary">وسائلك المربوطة:</p>
+              {boundMethods.map((bm) => (
+                <div
+                  key={bm.id}
+                  className="flex items-center justify-between rounded-xl border border-subtle bg-elevated/60 px-3 py-2 text-xs"
+                >
+                  <div>
+                    <p className="font-semibold text-ink-primary">{bm.methodLabel}</p>
+                    <p className="num-tabular text-[11px] text-ink-muted">
+                      {bm.accountReferenceMasked} ({bm.countryCode})
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void handleRemoveBoundMethod(bm.id)}
+                    className="rounded-lg p-1 text-ink-muted hover:text-rose-500"
+                    title="إزالة"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 
-      {/* Checkout Preview Modal */}
+      {/* Subscription Request Modal (Always Pending Review until Server/Admin Verifies) */}
       <Modal
         open={Boolean(checkoutPlan)}
         onClose={() => setCheckoutPlan(null)}
-        title={checkoutPlan ? `تفعيل: ${checkoutPlan.title}` : ''}
-        subtitle={`${profile.countryName} • الاشتراك الشهري: ${
+        title={checkoutPlan ? `طلب تفعيل: ${checkoutPlan.title}` : ''}
+        subtitle={`${profile.countryName} • المبلغ المعتمد: ${
           checkoutPlan
             ? formatMoney(profile.planPrices[checkoutPlan.id] ?? 0, profile.currency)
             : ''
@@ -211,16 +480,16 @@ export function PaymentsSection() {
           <div className="space-y-4">
             <div>
               <label className="mb-2 block text-xs font-semibold text-ink-secondary">
-                اختر وسيلة الدفع المناسبة في {profile.countryName}
+                اختر بوابة الدفع في {profile.countryName}
               </label>
               <div className="space-y-2">
                 {profile.methods.map((m) => (
                   <button
                     key={m.id}
                     type="button"
-                    onClick={() => setSelectedMethodId(m.id)}
+                    onClick={() => setSelectedProviderCode(m.providerCode)}
                     className={`calm-transition flex w-full items-center justify-between rounded-xl border px-3.5 py-2.5 text-right text-xs ${
-                      selectedMethodId === m.id
+                      selectedProviderCode === m.providerCode
                         ? 'border-accent bg-accent-soft text-accent'
                         : 'border-subtle bg-elevated/60 text-ink-primary hover:border-strong'
                     }`}
@@ -232,26 +501,49 @@ export function PaymentsSection() {
               </div>
             </div>
 
+            {boundMethods.length > 0 && (
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-ink-secondary">
+                  الوسيلة المربوطة بحسابك (اختياري)
+                </label>
+                <select
+                  value={selectedBoundMethodId}
+                  onChange={(e) => setSelectedBoundMethodId(e.target.value)}
+                  className="w-full rounded-xl border border-subtle bg-elevated/70 px-3 py-2 text-xs text-ink-primary"
+                >
+                  <option value="">دفع مباشر بدون وسيلة محفوظة</option>
+                  {boundMethods.map((bm) => (
+                    <option key={bm.id} value={bm.id}>
+                      {bm.methodLabel} — {bm.accountReferenceMasked}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
             <div>
               <label className="mb-1 block text-xs font-semibold text-ink-secondary">
-                رقم الهاتف المرتبط بالمحفظة أو الحساب (اختياري)
+                رقم الحوالة / المرجع / الإيصال للتحقق الخادمي *
               </label>
               <input
-                type="tel"
+                type="text"
                 dir="ltr"
-                value={subscriberPhone}
-                onChange={(e) => setSubscriberPhone(e.target.value)}
-                placeholder="0770..."
+                value={paymentReference}
+                onChange={(e) => setPaymentReference(e.target.value)}
+                placeholder="مثال: ZC-8849201 أو INSTA-44910"
                 className="num-tabular w-full rounded-xl border border-subtle bg-elevated/70 px-3 py-2 text-left text-sm text-ink-primary focus:border-accent focus:bg-surface focus:outline-none"
               />
+              <p className="mt-1 text-[11px] text-ink-muted">
+                لأسباب أمنية، لا يُفعّل الاشتراك تلقائياً من الواجهة، بل يدخل بحالة "قيد المراجعة"
+                حتى تأكيد الدفع من الخادم أو الإدارة.
+              </p>
             </div>
 
             {checkoutError && <p className="text-xs text-rose-500">{checkoutError}</p>}
 
-            {intentResult && (
+            {checkoutMsg && (
               <div className="rounded-xl border border-emerald-300 bg-emerald-50 p-3.5 text-xs text-emerald-900 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-200">
-                <p className="font-bold">مرجع العملية: {intentResult.intentId}</p>
-                <p className="mt-1">{intentResult.summary}</p>
+                {checkoutMsg}
               </div>
             )}
 
@@ -265,10 +557,11 @@ export function PaymentsSection() {
               </button>
               <button
                 type="button"
-                onClick={handleConfirmIntent}
-                className="rounded-xl bg-accent px-5 py-2 text-xs font-semibold text-white hover:bg-accent-hover"
+                disabled={submittingSub}
+                onClick={() => void handleRequestSubscription()}
+                className="rounded-xl bg-accent px-5 py-2 text-xs font-semibold text-white hover:bg-accent-hover disabled:opacity-60"
               >
-                إنشاء طلب الاشتراك
+                {submittingSub ? 'جاري الإرسال...' : 'إرسال طلب التفعيل للمراجعة'}
               </button>
             </div>
           </div>

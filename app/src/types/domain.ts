@@ -1,5 +1,9 @@
 export type AccountType = 'worker' | 'employer';
 
+export type UserRole = 'worker' | 'employer' | 'admin';
+
+export type AccountStatus = 'active' | 'pending' | 'suspended';
+
 export type ListingIntent = 'hiring' | 'seeking_work';
 
 export type ShiftType = 'single_shift' | 'double_shift' | 'flexible';
@@ -17,9 +21,16 @@ export type SortOption = 'newest' | 'relevance' | 'salary_desc' | 'salary_asc';
 
 export type ProjectSortOption = 'newest' | 'relevance' | 'price_desc' | 'price_asc';
 
-export type CountryCode = 'IQ' | 'SA' | 'AE' | 'JO' | 'EG' | 'INTL';
+export type CountryCode = 'IQ' | 'EG' | 'SA' | 'AE' | 'JO' | 'INTL';
 
-export type CurrencyCode = 'IQD' | 'SAR' | 'AED' | 'JOD' | 'EGP' | 'USD';
+export type CurrencyCode = 'IQD' | 'EGP' | 'SAR' | 'AED' | 'JOD' | 'USD';
+
+export type SubscriptionStatus =
+  | 'active'
+  | 'pending_review'
+  | 'expired'
+  | 'grace_period'
+  | 'rejected';
 
 export interface SectorMeta {
   id: SectorId;
@@ -31,6 +42,7 @@ export interface SectorMeta {
 export interface Opportunity {
   id: string;
   refCode: string;
+  ownerUserId?: string;
   title: string;
   roleBand: string;
   sector: SectorId;
@@ -46,6 +58,7 @@ export interface Opportunity {
   summary: string;
   requirements: string[];
   postedAt: string;
+  status?: 'active' | 'paused' | 'rejected';
   verified: boolean;
   featured: boolean;
 }
@@ -53,6 +66,7 @@ export interface Opportunity {
 export interface ProjectForSale {
   id: string;
   refCode: string;
+  ownerUserId?: string;
   title: string;
   sector: SectorId;
   askingPrice: number;
@@ -68,6 +82,7 @@ export interface ProjectForSale {
   includedAssets: string[];
   postedAt: string;
   status: 'available' | 'negotiable';
+  moderationStatus?: 'active' | 'paused' | 'rejected';
 }
 
 export interface OpportunitySearchFilters {
@@ -101,10 +116,58 @@ export interface UserRegistrationInput {
   confirmPassword: string;
 }
 
-/**
- * Sanitized user record persisted locally or formatted for admin Telegram notification.
- * Password is NEVER included on this type.
- */
+export interface UserProfile {
+  id: string;
+  serialNumber: number;
+  serialLabel: string;
+  role: UserRole;
+  status: AccountStatus;
+  fullName: string;
+  phone: string;
+  governorate: string;
+  residenceAddress: string;
+  nationalId: string;
+  nationalIdMasked: string;
+  sectorFocus: SectorId;
+  createdAt: string;
+}
+
+export interface SubscriptionInfo {
+  id: string;
+  userId: string;
+  planId: string;
+  countryCode: CountryCode;
+  currency: CurrencyCode;
+  amount: number;
+  providerCode: string;
+  paymentMethodId: string | null;
+  paymentReference: string;
+  status: SubscriptionStatus;
+  startedAt: string | null;
+  renewsAt: string | null;
+  graceUntil: string | null;
+  adminNote: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface BoundPaymentMethod {
+  id: string;
+  countryCode: CountryCode;
+  providerCode: string;
+  methodLabel: string;
+  accountReferenceMasked: string;
+  isDefault: boolean;
+  createdAt: string;
+}
+
+export interface TelegramSendResult {
+  delivered: boolean;
+  mode: 'telegram_api' | 'dry_run' | 'disabled';
+  statusDetail: string;
+  formattedMessage: string;
+}
+
 export interface RegisteredUserRecord {
   serialNumber: string;
   accountType: AccountType;
@@ -133,6 +196,7 @@ export interface SubscriptionPlan {
   title: string;
   subtitle: string;
   badgeText?: string;
+  durationDays?: number;
   features: string[];
 }
 
