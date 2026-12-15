@@ -11,6 +11,7 @@ server/dist/
 dist/
 build/
 final-release-package/
+online-deploy-ready/
 releases/
 aab/
 *.aab
