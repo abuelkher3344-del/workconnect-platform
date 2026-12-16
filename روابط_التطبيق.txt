@@ -1,0 +1,11 @@
+﻿لينك الموبايل: https://abuelkher3344-del.github.io/workconnect-platform/ (جاهز + حزمة Google Play الموقّعة workconnect-release.aab و workconnect-release.apk)
+لينك الكمبيوتر: https://abuelkher3344-del.github.io/workconnect-platform/
+لينك التجربة: https://abuelkher3344-del.github.io/workconnect-platform/ (الرابط المباشر الموحّد — لا يوجد رابط /demo/ منفصل)
+
+================================================================================
+بيانات إضافية — وصلة عمل (WorkConnect v2.0.0)
+================================================================================
+- مستودع GitHub: https://github.com/abuelkher3344-del/workconnect-platform
+- رابط التحقق الجذري (assetlinks.json): https://abuelkher3344-del.github.io/.well-known/assetlinks.json
+- معرف الحزمة (Package ID): io.github.abuelkher3344_del.workconnect
+- ملف AAB الجاهز لـ Google Play: النشر النهائي والـ AAB\android\workconnect-release.aab
